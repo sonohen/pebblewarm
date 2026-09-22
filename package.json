@@ -1,0 +1,66 @@
+{
+  "name": "swarm-checkin",
+  "version": "1.0.0",
+  "private": true,
+  "author": "Swarm Checkin contributors",
+  "keywords": [
+    "pebble-app",
+    "foursquare",
+    "swarm"
+  ],
+  "dependencies": {
+    "@rebble/clay": "^1.1.0"
+  },
+  "pebble": {
+    "displayName": "Swarm Checkin",
+    "uuid": "ffb02a3f-f820-4b2b-9b2d-7bf4c2a4cdf1",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "aplite",
+      "basalt",
+      "chalk",
+      "diorite",
+      "emery",
+      "flint",
+      "gabbro"
+    ],
+    "capabilities": [
+      "location",
+      "configurable"
+    ],
+    "messageKeys": [
+      "COMMAND",
+      "STATUS",
+      "COUNT",
+      "INDEX",
+      "VENUE_ID",
+      "VENUE_NAME",
+      "CLIENT_ID",
+      "CLIENT_SECRET",
+      "REAUTHORIZE"
+    ],
+    "resources": {
+      "media": [
+        {
+          "type": "bitmap",
+          "name": "ACTION_BAR_UP",
+          "file": "images/action_bar_up.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "ACTION_BAR_DOWN",
+          "file": "images/action_bar_down.png"
+        },
+        {
+          "type": "bitmap",
+          "name": "ACTION_BAR_CHECK",
+          "file": "images/action_bar_check.png"
+        }
+      ]
+    },
+    "watchapp": {
+      "watchface": false
+    }
+  }
+}

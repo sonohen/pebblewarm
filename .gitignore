@@ -1,0 +1,4 @@
+**/.DS_Store
+.lock-*
+build/
+node_modules/

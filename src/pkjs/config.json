@@ -1,0 +1,45 @@
+[
+  {
+    "type": "heading",
+    "defaultValue": "Swarm Checkin settings",
+    "size": 1
+  },
+  {
+    "type": "text",
+    "defaultValue": "Enter credentials from your own Foursquare developer project. Credentials are used only during authorization and are not saved. After Save returns you to the Pebble app, open Settings once more to authorize. If authorization details are wrong, return to the Pebble app and open Settings again to edit them. If the app is already authorized, leave reauthorization off and close this page to keep the saved token."
+  },
+  {
+    "type": "section",
+    "items": [
+      {
+        "type": "input",
+        "messageKey": "CLIENT_ID",
+        "label": "Client ID",
+        "attributes": {
+          "placeholder": "Required",
+          "autocomplete": "off"
+        }
+      },
+      {
+        "type": "input",
+        "messageKey": "CLIENT_SECRET",
+        "label": "Client secret",
+        "attributes": {
+          "type": "password",
+          "placeholder": "Required",
+          "autocomplete": "off"
+        }
+      },
+      {
+        "type": "toggle",
+        "messageKey": "REAUTHORIZE",
+        "label": "Delete saved token and reauthorize",
+        "defaultValue": false
+      }
+    ]
+  },
+  {
+    "type": "submit",
+    "defaultValue": "Save, then reopen Settings"
+  }
+]
