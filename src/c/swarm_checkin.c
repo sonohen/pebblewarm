@@ -2,7 +2,7 @@
  * Copyright (C) 2026 sonohen
  * Released under the MIT License
  * https://opensource.org/licenses/mit-license.php
-*/
+ */
 
 #include <pebble.h>
 
@@ -80,7 +80,7 @@ static void set_main_status(const char *text) {
 }
 
 static void clear_check_mark_timer_handler(void *context) {
-  uint8_t index = *(uint8_t *)context;
+  uint8_t index = *(const uint8_t *)context;
   if (index >= MAX_VENUES) {
     return;
   }
@@ -108,8 +108,8 @@ static void show_check_mark(uint8_t index, uint32_t remaining_ms) {
   }
   s_venues[index].checked_in = true;
   s_check_timer_contexts[index] = index;
-  s_check_timers[index] = app_timer_register(remaining_ms,
-      clear_check_mark_timer_handler, &s_check_timer_contexts[index]);
+  s_check_timers[index] = app_timer_register(remaining_ms, clear_check_mark_timer_handler,
+                                             &s_check_timer_contexts[index]);
 }
 
 static void send_command(int32_t command, const char *venue_id) {
@@ -120,9 +120,13 @@ static void send_command(int32_t command, const char *venue_id) {
     return;
   }
 
-  dict_write_int32(iter, KEY_COMMAND, command);
-  if (venue_id) {
-    dict_write_cstring(iter, KEY_VENUE_ID, venue_id);
+  DictionaryResult write_result = dict_write_int32(iter, KEY_COMMAND, command);
+  if (write_result == DICT_OK && venue_id) {
+    write_result = dict_write_cstring(iter, KEY_VENUE_ID, venue_id);
+  }
+  if (write_result != DICT_OK) {
+    show_error("Could not prepare request");
+    return;
   }
   dict_write_end(iter);
   result = app_message_outbox_send();
@@ -131,8 +135,10 @@ static void send_command(int32_t command, const char *venue_id) {
   }
 }
 
-static uint16_t menu_get_num_rows(MenuLayer *menu_layer, uint16_t section_index,
-                                  void *context) {
+static uint16_t menu_get_num_rows(MenuLayer *menu_layer, uint16_t section_index, void *context) {
+  (void)menu_layer;
+  (void)section_index;
+  (void)context;
   return s_venue_count;
 }
 
@@ -140,13 +146,16 @@ static GFont menu_font(void) {
   return fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD);
 }
 
-static int16_t menu_get_cell_height(MenuLayer *menu_layer, MenuIndex *cell_index,
-                                    void *context) {
+static int16_t menu_get_cell_height(MenuLayer *menu_layer, MenuIndex *cell_index, void *context) {
+  (void)menu_layer;
+  (void)cell_index;
+  (void)context;
   return MENU_ROW_HEIGHT;
 }
 
-static void menu_draw_row(GContext *ctx, const Layer *cell_layer,
-                          MenuIndex *cell_index, void *context) {
+static void menu_draw_row(GContext *ctx, const Layer *cell_layer, MenuIndex *cell_index,
+                          void *context) {
+  (void)context;
   if (cell_index->row >= s_venue_count) {
     return;
   }
@@ -165,17 +174,14 @@ static void menu_draw_row(GContext *ctx, const Layer *cell_layer,
   if (s_venues[cell_index->row].checked_in) {
     graphics_context_set_stroke_color(ctx, highlighted ? GColorWhite : GColorBlack);
     graphics_context_set_stroke_width(ctx, 3);
-    graphics_draw_line(ctx, GPoint(MENU_TEXT_PADDING + 1, 29),
-                       GPoint(MENU_TEXT_PADDING + 6, 35));
-    graphics_draw_line(ctx, GPoint(MENU_TEXT_PADDING + 6, 35),
-                       GPoint(MENU_TEXT_PADDING + 17, 18));
+    graphics_draw_line(ctx, GPoint(MENU_TEXT_PADDING + 1, 29), GPoint(MENU_TEXT_PADDING + 6, 35));
+    graphics_draw_line(ctx, GPoint(MENU_TEXT_PADDING + 6, 35), GPoint(MENU_TEXT_PADDING + 17, 18));
     text_x += CHECK_MARK_WIDTH;
   }
   int16_t text_width = bounds.size.w - text_x - MENU_TEXT_PADDING;
   GSize text_size = graphics_text_layout_get_content_size(
-      s_venues[cell_index->row].name, menu_font(),
-      GRect(0, 0, text_width, bounds.size.h), GTextOverflowModeTrailingEllipsis,
-      GTextAlignmentLeft);
+      s_venues[cell_index->row].name, menu_font(), GRect(0, 0, text_width, bounds.size.h),
+      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
   // The system font's baseline makes geometric centering appear slightly low.
   int16_t text_y = (bounds.size.h - text_size.h) / 2 - 4;
   GRect text_box = GRect(text_x, text_y, text_width, text_size.h);
@@ -195,6 +201,8 @@ static void check_in_selected_venue(void) {
 }
 
 static void select_long_click_handler(ClickRecognizerRef recognizer, void *context) {
+  (void)recognizer;
+  (void)context;
   check_in_selected_venue();
 }
 
@@ -212,19 +220,26 @@ static void move_selection(int8_t offset) {
 }
 
 static void up_click_handler(ClickRecognizerRef recognizer, void *context) {
+  (void)recognizer;
+  (void)context;
   move_selection(-1);
 }
 
 static void down_click_handler(ClickRecognizerRef recognizer, void *context) {
+  (void)recognizer;
+  (void)context;
   move_selection(1);
 }
 
 static void down_long_click_handler(ClickRecognizerRef recognizer, void *context) {
+  (void)recognizer;
+  (void)context;
   set_main_status("Finding nearby places...");
   send_command(COMMAND_REFRESH_VENUES, NULL);
 }
 
 static void action_bar_click_config_provider(void *context) {
+  (void)context;
   window_single_click_subscribe(BUTTON_ID_UP, up_click_handler);
   window_single_click_subscribe(BUTTON_ID_DOWN, down_click_handler);
   window_long_click_subscribe(BUTTON_ID_DOWN, 700, down_long_click_handler, NULL);
@@ -235,14 +250,37 @@ static void action_bar_click_config_provider(void *context) {
 // It must therefore have static storage duration rather than be a compound
 // literal allocated on window_load()'s stack.
 static const MenuLayerCallbacks s_menu_callbacks = {
-  .get_num_rows = menu_get_num_rows,
-  .get_cell_height = menu_get_cell_height,
-  .draw_row = menu_draw_row,
+    .get_num_rows = menu_get_num_rows,
+    .get_cell_height = menu_get_cell_height,
+    .draw_row = menu_draw_row,
 };
 
+static void copy_venue_name(char *destination, size_t size, const char *source) {
+  size_t length = strlen(source);
+  if (length >= size) {
+    length = size - 1;
+    // Do not split a UTF-8 sequence when fitting a name in the watch buffer.
+    while (length > 0 && ((unsigned char)source[length] & 0xc0) == 0x80) {
+      length -= 1;
+    }
+  }
+  memcpy(destination, source, length);
+  destination[length] = '\0';
+}
+
+static bool tuple_is_int32(const Tuple *tuple) {
+  return tuple && tuple->type == TUPLE_INT && tuple->length == sizeof(int32_t);
+}
+
+static bool tuple_is_string(const Tuple *tuple) {
+  return tuple && tuple->type == TUPLE_CSTRING && tuple->length > 0 &&
+         memchr(tuple->value->cstring, '\0', tuple->length) != NULL;
+}
+
 static void inbox_received_callback(DictionaryIterator *iter, void *context) {
+  (void)context;
   Tuple *command_tuple = dict_find(iter, KEY_COMMAND);
-  if (!command_tuple) {
+  if (!tuple_is_int32(command_tuple)) {
     return;
   }
 
@@ -267,7 +305,9 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
       Tuple *index_tuple = dict_find(iter, KEY_INDEX);
       Tuple *id_tuple = dict_find(iter, KEY_VENUE_ID);
       Tuple *name_tuple = dict_find(iter, KEY_VENUE_NAME);
-      if (!index_tuple || !id_tuple || !name_tuple) {
+      if (!tuple_is_int32(index_tuple) || !tuple_is_string(id_tuple) ||
+          !tuple_is_string(name_tuple) || id_tuple->length > VENUE_ID_SIZE ||
+          strlen(id_tuple->value->cstring) == 0) {
         break;
       }
       int32_t index = index_tuple->value->int32;
@@ -275,28 +315,29 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
         break;
       }
       snprintf(s_venues[index].id, VENUE_ID_SIZE, "%s", id_tuple->value->cstring);
-      snprintf(s_venues[index].name, VENUE_NAME_SIZE, "%s", name_tuple->value->cstring);
+      copy_venue_name(s_venues[index].name, VENUE_NAME_SIZE, name_tuple->value->cstring);
       s_venues[index].checked_in = false;
       if ((uint8_t)(index + 1) > s_venue_count) {
-        s_venue_count = index + 1;
+        s_venue_count = (uint8_t)(index + 1);
       }
       break;
     }
 
     case COMMAND_VENUES_END:
-      if (!s_venue_count) { show_error("No nearby places found"); }
+      if (!s_venue_count) {
+        show_error("No nearby places found");
+      }
       set_main_status(NULL);
       menu_layer_reload_data(s_menu_layer);
       if (s_venue_count) {
-        menu_layer_set_selected_index(s_menu_layer, (MenuIndex) { .section = 0, .row = 0 },
+        menu_layer_set_selected_index(s_menu_layer, (MenuIndex){.section = 0, .row = 0},
                                       MenuRowAlignTop, false);
       }
       break;
 
-    case COMMAND_CHECK_IN_SUCCESS:
-    {
+    case COMMAND_CHECK_IN_SUCCESS: {
       Tuple *id_tuple = dict_find(iter, KEY_VENUE_ID);
-      if (id_tuple) {
+      if (tuple_is_string(id_tuple)) {
         for (uint8_t index = 0; index < s_venue_count; index += 1) {
           if (strcmp(s_venues[index].id, id_tuple->value->cstring) == 0) {
             show_check_mark(index, CHECK_MARK_DURATION_MS);
@@ -309,7 +350,7 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
     }
 
     case COMMAND_ERROR:
-      show_error(status_tuple ? status_tuple->value->cstring : "Request failed");
+      show_error(tuple_is_string(status_tuple) ? status_tuple->value->cstring : "Request failed");
       break;
 
     default:
@@ -318,11 +359,16 @@ static void inbox_received_callback(DictionaryIterator *iter, void *context) {
 }
 
 static void inbox_dropped_callback(AppMessageResult reason, void *context) {
+  (void)reason;
+  (void)context;
   show_error("Phone message too large");
 }
 
 static void outbox_failed_callback(DictionaryIterator *iter, AppMessageResult reason,
                                    void *context) {
+  (void)iter;
+  (void)reason;
+  (void)context;
   show_error("Phone unavailable");
 }
 
@@ -338,6 +384,7 @@ static void error_window_load(Window *window) {
 }
 
 static void error_window_unload(Window *window) {
+  (void)window;
   text_layer_destroy(s_error_text_layer);
   s_error_text_layer = NULL;
 }
@@ -371,6 +418,7 @@ static void window_load(Window *window) {
 }
 
 static void window_unload(Window *window) {
+  (void)window;
   clear_all_check_marks();
   action_bar_layer_remove_from_window(s_action_bar);
   action_bar_layer_destroy(s_action_bar);
@@ -379,26 +427,35 @@ static void window_unload(Window *window) {
   gbitmap_destroy(s_check_icon);
   text_layer_destroy(s_status_text_layer);
   menu_layer_destroy(s_menu_layer);
+  s_action_bar = NULL;
+  s_up_icon = NULL;
+  s_down_icon = NULL;
+  s_check_icon = NULL;
+  s_status_text_layer = NULL;
+  s_menu_layer = NULL;
 }
 
 static void init(void) {
   s_window = window_create();
   s_error_window = window_create();
-  window_set_window_handlers(s_error_window, (WindowHandlers) {
-    .load = error_window_load,
-    .unload = error_window_unload,
-  });
-  window_set_window_handlers(s_window, (WindowHandlers) {
-    .load = window_load,
-    .unload = window_unload,
-  });
+  window_set_window_handlers(s_error_window, (WindowHandlers){
+                                                 .load = error_window_load,
+                                                 .unload = error_window_unload,
+                                             });
+  window_set_window_handlers(s_window, (WindowHandlers){
+                                           .load = window_load,
+                                           .unload = window_unload,
+                                       });
 
   app_message_register_inbox_received(inbox_received_callback);
   app_message_register_inbox_dropped(inbox_dropped_callback);
   app_message_register_outbox_failed(outbox_failed_callback);
-  app_message_open(512, 128);
+  AppMessageResult result = app_message_open(512, 128);
 
   window_stack_push(s_window, true);
+  if (result != APP_MSG_OK) {
+    show_error("Could not start messaging");
+  }
 }
 
 static void deinit(void) {

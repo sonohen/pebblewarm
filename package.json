@@ -62,5 +62,19 @@
     "watchapp": {
       "watchface": false
     }
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.12.0",
+    "eslint-plugin-html": "8.2.1",
+    "globals": "17.13.0"
+  },
+  "scripts": {
+    "lint": "eslint src/pkjs src/web tests eslint.config.mjs --max-warnings=0",
+    "lint:fix": "npm run lint -- --fix",
+    "format:check": "clang-format --dry-run --Werror src/c/swarm_checkin.c",
+    "format:c": "clang-format -i src/c/swarm_checkin.c",
+    "test": "node tests/regression.js && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'test_*.py'",
+    "check": "npm run lint && npm run format:check && npm test"
   }
 }

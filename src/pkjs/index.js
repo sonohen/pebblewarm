@@ -6,14 +6,12 @@
  *
  */
 
-/* global Pebble */
+"use strict";
 var Clay = require("@rebble/clay");
 var clayConfig = require("./config.json");
 
 (function () {
-  "use strict";
-
-  // Must match enum MessageKey and enum Command in ../main.c.
+  // Must match enum MessageKey and enum Command in ../c/swarm_checkin.c.
   var KEY = {
     COMMAND: 0,
     STATUS: 1,
@@ -42,12 +40,13 @@ var clayConfig = require("./config.json");
   // Foursquare v2 requires a fixed version date. Update this only after
   // reviewing the API changelog and testing against the new version.
   var API_VERSION = "20250101";
-  var CHECK_MARK_DURATION_MS = 5 * 1000;
+  var MAX_VENUES = 10;
+  var REQUEST_TIMEOUT_MS = 30000;
   var VENUE_CACHE_DURATION_MS = 5 * 60 * 1000;
   // Foursquare returns the authorization code as a query parameter, while
   // Pebble passes the fragment after pebblejs://close to webviewclosed.
   // This static page bridges the two URL formats.
-  var REDIRECT_URI = "XXX";
+  var REDIRECT_URI = "https://sonohen.net/pebblewarm/callback/";
   var clay = new Clay(clayConfig, null, { autoHandleEvents: false });
   var pendingWebView = null;
   var oauthCredentials = null;
@@ -63,19 +62,27 @@ var clayConfig = require("./config.json");
     localStorage.removeItem(key);
   }
 
+  function messagePayload(command, fields) {
+    var payload = {};
+    payload[KEY.COMMAND] = command;
+    Object.keys(fields || {}).forEach(function (key) {
+      payload[KEY[key]] = fields[key];
+    });
+    return payload;
+  }
+
   function send(payload, success, failure) {
     Pebble.sendAppMessage(
       payload,
       success || function () {},
-      failure || function () {},
+      failure || function () {}
     );
   }
 
   function reportError(message) {
-    send({
-      0: COMMAND.ERROR,
-      1: String(message || "Request failed").slice(0, 90),
-    });
+    send(messagePayload(COMMAND.ERROR, {
+      STATUS: String(message || "Request failed").slice(0, 90)
+    }));
   }
 
   function requireCredentials() {
@@ -97,7 +104,15 @@ var clayConfig = require("./config.json");
 
   function request(method, url, headers, body, callback) {
     var xhr = new XMLHttpRequest();
+    var completed = false;
+    function finish(status, data) {
+      if (!completed) {
+        completed = true;
+        callback(status, data);
+      }
+    }
     xhr.open(method, url, true);
+    xhr.timeout = REQUEST_TIMEOUT_MS;
     Object.keys(headers || {}).forEach(function (key) {
       xhr.setRequestHeader(key, headers[key]);
     });
@@ -105,12 +120,15 @@ var clayConfig = require("./config.json");
       var data = null;
       try {
         data = xhr.responseText ? JSON.parse(xhr.responseText) : {};
-      } catch (error) {}
-      callback(xhr.status, data);
+      } catch (error) {
+        // Invalid JSON is reported as a failed response by the caller.
+      }
+      finish(xhr.status, data);
     };
     xhr.onerror = function () {
-      callback(0, null);
+      finish(0, null);
     };
+    xhr.ontimeout = xhr.onerror;
     xhr.send(body || null);
   }
 
@@ -193,7 +211,7 @@ var clayConfig = require("./config.json");
           oauthReady = false;
           reportError(apiError("authorization", status, data));
         }
-      },
+      }
     );
   }
 
@@ -209,43 +227,47 @@ var clayConfig = require("./config.json");
           reportError("Location is unavailable");
         }
       },
-      { enableHighAccuracy: true, maximumAge: 5 * 60 * 1000, timeout: 10000 },
+      { enableHighAccuracy: true, maximumAge: 5 * 60 * 1000, timeout: 10000 }
     );
   }
 
   function sendVenues(venues, complete) {
     var index = 0;
     send(
-      { 0: COMMAND.VENUES_BEGIN, 2: venues.length },
+      messagePayload(COMMAND.VENUES_BEGIN, { COUNT: venues.length }),
       function () {
         function sendNext() {
           if (index === venues.length) {
             send(
-              { 0: COMMAND.VENUES_END },
+              messagePayload(COMMAND.VENUES_END),
               complete || function () {},
               function () {
                 reportError("Could not send place list");
-              },
+              }
             );
             return;
           }
           var venue = venues[index];
           send(
-            { 0: COMMAND.VENUE, 3: index, 4: venue.id, 5: venue.name },
+            messagePayload(COMMAND.VENUE, {
+              INDEX: index,
+              VENUE_ID: venue.id,
+              VENUE_NAME: venue.name
+            }),
             function () {
               index += 1;
               sendNext();
             },
             function () {
               reportError("Could not send place list");
-            },
+            }
           );
         }
         sendNext();
       },
       function () {
         reportError("Could not send place list");
-      },
+      }
     );
   }
 
@@ -260,8 +282,9 @@ var clayConfig = require("./config.json");
     if (
       !cache ||
       typeof cache.createdAt !== "number" ||
+      !isFinite(cache.createdAt) ||
       !Array.isArray(cache.venues) ||
-      cache.venues.length > 10 ||
+      cache.venues.length > MAX_VENUES ||
       Date.now() - cache.createdAt > VENUE_CACHE_DURATION_MS ||
       Date.now() < cache.createdAt
     ) {
@@ -271,7 +294,7 @@ var clayConfig = require("./config.json");
       var venue = cache.venues[index];
       if (
         !venue ||
-        typeof venue.id !== "string" ||
+        !validVenueId(venue.id) ||
         typeof venue.name !== "string"
       ) {
         remove(STORAGE.VENUE_CACHE);
@@ -285,7 +308,7 @@ var clayConfig = require("./config.json");
     try {
       set(
         STORAGE.VENUE_CACHE,
-        JSON.stringify({ createdAt: Date.now(), venues: venues }),
+        JSON.stringify({ createdAt: Date.now(), venues: venues })
       );
     } catch (error) {
       // A cache write failure must not prevent the fresh result from being shown.
@@ -313,7 +336,7 @@ var clayConfig = require("./config.json");
         encodeForm({
           ll: ll,
           intent: "checkin",
-          limit: 10,
+          limit: MAX_VENUES,
           v: API_VERSION,
         });
       request(
@@ -333,7 +356,15 @@ var clayConfig = require("./config.json");
             reportError(apiError("place search", status, data));
             return;
           }
-          var venueList = venues.slice(0, 10).map(function (venue) {
+          venues = venues.slice(0, MAX_VENUES);
+          if (!venues.every(function (venue) {
+            return venue && validVenueId(venue.id) &&
+              typeof venue.name === "string";
+          })) {
+            reportError("Invalid place search response");
+            return;
+          }
+          var venueList = venues.map(function (venue) {
             return {
               id: venue.id,
               name: venue.name || "Unnamed place",
@@ -341,7 +372,7 @@ var clayConfig = require("./config.json");
           });
           writeVenueCache(venueList);
           sendVenues(venueList);
-        },
+        }
       );
     });
   }
@@ -356,11 +387,18 @@ var clayConfig = require("./config.json");
 
   function pruneTimelinePins(referenceTime) {
     var pins = readJson(STORAGE.TIMELINE_PINS, []);
+    if (!Array.isArray(pins)) {
+      pins = [];
+    }
+    pins = pins.filter(function (pin) {
+      return pin && typeof pin.id === "string" &&
+        typeof pin.time === "number" && isFinite(pin.time);
+    });
     var now = new Date(referenceTime);
     var startOfYesterday = new Date(
       now.getFullYear(),
       now.getMonth(),
-      now.getDate() - 1,
+      now.getDate() - 1
     ).getTime();
     pins
       .filter(function (pin) {
@@ -398,7 +436,16 @@ var clayConfig = require("./config.json");
     set(STORAGE.TIMELINE_PINS, JSON.stringify(pins));
   }
 
+  function validVenueId(venueId) {
+    // The watch stores 79 bytes plus a NUL; Foursquare identifiers are ASCII.
+    return typeof venueId === "string" && /^[A-Za-z0-9_-]{1,79}$/.test(venueId);
+  }
+
   function checkIn(venueId) {
+    if (!validVenueId(venueId)) {
+      reportError("Invalid place identifier");
+      return;
+    }
     var token = get(STORAGE.ACCESS_TOKEN);
     if (!token) {
       reportError("Authorize in phone settings");
@@ -437,12 +484,17 @@ var clayConfig = require("./config.json");
           data.response &&
           data.response.checkin &&
           data.response.checkin.venue;
-        addTimelinePin(
-          (responseVenue && responseVenue.name) || "Checked in",
-          checkedInAt,
-        );
-        send({ 0: COMMAND.CHECK_IN_SUCCESS, 4: venueId });
-      },
+        try {
+          addTimelinePin(
+            (responseVenue && responseVenue.name) || "Checked in",
+            checkedInAt
+          );
+        } catch (error) {
+          // A Timeline/storage failure cannot undo a completed check-in.
+          console.log("Could not update check-in Timeline");
+        }
+        send(messagePayload(COMMAND.CHECK_IN_SUCCESS, { VENUE_ID: venueId }));
+      }
     );
   }
 
@@ -458,13 +510,19 @@ var clayConfig = require("./config.json");
     }
     try {
       return JSON.parse(decoded);
-    } catch (error) {}
+    } catch (error) {
+      // Older callback pages return a query string instead of JSON.
+    }
     var match = /(?:^|[?#&])code=([^&]+)/.exec(decoded);
-    return match ? { oauth_code: decodeURIComponent(match[1]) } : null;
+    try {
+      return match ? { oauth_code: decodeURIComponent(match[1]) } : null;
+    } catch (error) {
+      return null;
+    }
   }
 
   function claySetting(settings, key) {
-    var setting = settings[key];
+    var setting = settings && settings[key];
     return setting && typeof setting === "object" ? setting.value : setting;
   }
 
@@ -482,8 +540,13 @@ var clayConfig = require("./config.json");
     // Remove credentials persisted by versions prior to the transient-credential design.
     remove("foursquare.client_id");
     remove("foursquare.client_secret");
-    pruneTimelinePins(Date.now());
-    send({ 0: COMMAND.READY });
+    try {
+      pruneTimelinePins(Date.now());
+    } catch (error) {
+      // Timeline maintenance is optional; the watch must still receive READY.
+      console.log("Could not prune check-in Timeline");
+    }
+    send(messagePayload(COMMAND.READY));
   });
 
   Pebble.addEventListener("appmessage", function (event) {
@@ -519,7 +582,7 @@ var clayConfig = require("./config.json");
       "WebView closed: kind=" +
         kind +
         ", response=" +
-        (event.response ? "present" : "empty"),
+        (event.response ? "present" : "empty")
     );
     if (kind === "configuration") {
       if (!event.response) {
@@ -534,7 +597,7 @@ var clayConfig = require("./config.json");
       }
       var clientId = String(claySetting(settings, "CLIENT_ID") || "").trim();
       var clientSecret = String(
-        claySetting(settings, "CLIENT_SECRET") || "",
+        claySetting(settings, "CLIENT_SECRET") || ""
       ).trim();
       var reauthorizeValue = claySetting(settings, "REAUTHORIZE");
       var reauthorize =
@@ -559,7 +622,8 @@ var clayConfig = require("./config.json");
     }
 
     var value = parseWebViewResponse(event.response);
-    if (kind === "oauth" && value && value.oauth_code) {
+    if (kind === "oauth" && value &&
+      typeof value.oauth_code === "string" && value.oauth_code) {
       exchangeCode(value.oauth_code);
     } else if (kind === "oauth" && event.response) {
       oauthCredentials = null;

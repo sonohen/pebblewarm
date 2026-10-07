@@ -1,17 +1,31 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<title>Returning to Pebble</title>
-<p>Returning to the Pebble app…</p>
-<script>
-(function() {
-  function parameter(name) {
-    var match = new RegExp('[?&]' + name + '=([^&]*)').exec(location.search);
-    return match ? decodeURIComponent(match[1].replace(/\+/g, ' ')) : null;
-  }
-  var code = parameter('code');
-  var response = code ? { oauth_code: code } : { error: parameter('error') || 'authorization_denied' };
-  location.href = 'pebblejs://close#' + encodeURIComponent(JSON.stringify(response));
-}());
-</script>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Returning to Pebble</title>
+  </head>
+  <body>
+    <p>Returning to the Pebble app…</p>
+    <script>
+      (function () {
+        "use strict";
+
+        function parameter(name) {
+          var match = new RegExp("[?&]" + name + "=([^&]*)").exec(location.search);
+          try {
+            return match ? decodeURIComponent(match[1].replace(/\+/g, " ")) : null;
+          } catch (error) {
+            return null;
+          }
+        }
+
+        var code = parameter("code");
+        var response = code ? { oauth_code: code } : {
+          error: parameter("error") || "authorization_denied"
+        };
+        location.href = "pebblejs://close#" + encodeURIComponent(JSON.stringify(response));
+      })();
+    </script>
+  </body>
 </html>

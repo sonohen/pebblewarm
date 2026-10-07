@@ -2,3 +2,4 @@
 .lock-*
 build/
 node_modules/
+CONFIG_STANDARDS.md
